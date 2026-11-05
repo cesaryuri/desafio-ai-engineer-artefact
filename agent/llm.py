@@ -5,7 +5,6 @@ from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_anthropic import ChatAnthropic
 
-# Modelos Claude "5" que não aceitam o parâmetro temperature
 MODELOS_SEM_TEMPERATURA = {"claude-sonnet-5", "claude-opus-5", "claude-fable-5"}
 
 

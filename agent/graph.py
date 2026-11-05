@@ -24,9 +24,6 @@ def build_graph(llm, tools: list, max_tool_turns: int):
         msgs = list(state["messages"])
         last = msgs[-1]
 
-        # Se a última AIMessage ainda tem tool_calls não respondidas
-        # (fomos direto para "finalize" sem passar pelo tool_node),
-        # feche cada tool_call_id com uma ToolMessage antes de continuar.
         pendentes = []
         if isinstance(last, AIMessage) and last.tool_calls:
             for call in last.tool_calls:
