@@ -90,7 +90,7 @@ The `query_sql` tool includes basic checks intended to restrict execution to rea
 The two data sources require different retrieval strategies:
 
 - **Text-to-SQL:** used for precise questions about products, prices, promotions, inventory, and orders. The agent generates SQL against the prepared SQLite schema and views.
-- **RAG:** used for information in `politicas_loja.pdf`. The PDF text is split into 1,000-character chunks with 200-character overlap, embedded using `text-embedding-3-small`, and stored in a local FAISS index. The retriever returns the five most relevant chunks.
+- **RAG:** used for information in `politicas_loja.pdf`. The PDF text is split into 1,000-character chunks with 200-character overlap, embedded using `text-embedding-3-small`, and stored in a local FAISS index. The retriever returns the four most relevant chunks.
 
 The agent can call both tools in one interaction when a question requires structured data and policy information.
 
@@ -104,7 +104,7 @@ The model choice does not mean every component requires a large LLM. Embedding g
 
 LangGraph coordinates an agent node and a tool node. The agent decides whether to answer directly or call `query_sql` and/or `search_store_policies`. It can use tool results in another agent turn before producing the final answer. A configurable tool-iteration limit routes execution to a finalization step.
 
-Prompt instructions define how the agent should use the available sources and tools, keep answers concise and customer-oriented, suggest alternatives for unavailable products, and handle out-of-scope or prompt-injection requests. They also guide the agent to base factual answers on retrieved information instead of filling gaps with assumptions. These instructions improve consistency but are not a substitute for application-level security.
+Prompt instructions and few-shot examples define how the agent should use the available sources and tools, keep answers concise and customer-oriented, suggest alternatives for unavailable products, and handle out-of-scope or prompt-injection requests. They also guide the agent to base factual answers on retrieved information instead of filling gaps with assumptions. These instructions improve consistency but are not a substitute for application-level security.
 
 Conversation context is maintained in Streamlit's `st.session_state` for the active session. Persistent history and mandatory login were not included because the challenge focuses on an informational customer-service assistant, not authenticated transactions or ticket management. Session-scoped context supports follow-up questions without adding sign-in friction for store visitors. Customers can export the conversation as Markdown from the sidebar.
 

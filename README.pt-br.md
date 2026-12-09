@@ -90,7 +90,7 @@ A ferramenta `query_sql` inclui verificações básicas destinadas a restringir 
 As duas fontes de dados exigem estratégias de recuperação diferentes:
 
 - **Text-to-SQL:** utilizado para perguntas precisas sobre produtos, preços, promoções, estoque e pedidos. O agente gera SQL com base no schema e nas views preparados do SQLite.
-- **RAG:** utilizado para informações presentes em `politicas_loja.pdf`. O texto do PDF é dividido em trechos de 1.000 caracteres, com sobreposição de 200 caracteres, convertido em embeddings usando `text-embedding-3-small` e armazenado em um índice FAISS local. O retriever retorna os cinco trechos mais relevantes.
+- **RAG:** utilizado para informações presentes em `politicas_loja.pdf`. O texto do PDF é dividido em trechos de 1.000 caracteres, com sobreposição de 200 caracteres, convertido em embeddings usando `text-embedding-3-small` e armazenado em um índice FAISS local. O retriever retorna os quatro trechos mais relevantes.
 
 O agente pode chamar as duas ferramentas em uma única interação quando uma pergunta exige dados estruturados e informações sobre políticas.
 
@@ -104,7 +104,7 @@ A escolha do modelo não significa que todos os componentes exigem um LLM grande
 
 O LangGraph coordena um nó de agente e um nó de ferramentas. O agente decide se deve responder diretamente ou chamar `query_sql` e/ou `search_store_policies`. Ele pode utilizar os resultados das ferramentas em outro turno do agente antes de produzir a resposta final. Um limite configurável de iterações das ferramentas direciona a execução para uma etapa de finalização.
 
-As instruções do prompt definem como o agente deve utilizar as fontes e ferramentas disponíveis, manter as respostas concisas e orientadas ao cliente, sugerir alternativas para produtos indisponíveis e lidar com perguntas fora do escopo ou tentativas de prompt injection. Elas também orientam o agente a fundamentar respostas factuais nas informações recuperadas, em vez de preencher lacunas com suposições. Essas instruções melhoram a consistência, mas não substituem a segurança no nível da aplicação.
+As instruções do prompt e os exemplos few-shot definem como o agente deve utilizar as fontes e ferramentas disponíveis, manter as respostas concisas e orientadas ao cliente, sugerir alternativas para produtos indisponíveis e lidar com perguntas fora do escopo ou tentativas de prompt injection. Elas também orientam o agente a fundamentar respostas factuais nas informações recuperadas, em vez de preencher lacunas com suposições. Essas instruções melhoram a consistência, mas não substituem a segurança no nível da aplicação.
 
 O contexto da conversa é mantido em `st.session_state` do Streamlit durante a sessão ativa. O histórico persistente e a exigência de login não foram incluídos porque o desafio se concentra em um assistente informativo de atendimento ao cliente, não em transações autenticadas ou gerenciamento de chamados. O contexto limitado à sessão permite perguntas de acompanhamento sem adicionar a etapa de login para os visitantes da loja. Os clientes podem exportar a conversa como Markdown pela barra lateral.
 
