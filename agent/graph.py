@@ -1,73 +1,73 @@
-from typing import Literal, Annotated, TypedDict
+from typing import Annotated, Literal, TypedDict
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langgraph.graph import StateGraph, END
+from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 
 
-class AgentState(TypedDict):
+class ChatState(TypedDict):
     messages: Annotated[list, add_messages]
 
 
+def _count_turn_tool_calls(messages: list) -> int:
+    count = 0
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            break
+        if isinstance(message, AIMessage) and message.tool_calls:
+            count += len(message.tool_calls)
+    return count
+
+
 def build_graph(llm, tools: list, max_tool_turns: int):
+    tool_executor = ToolNode(tools)
 
-    tool_node = ToolNode(tools)
+    def call_model(state: ChatState):
+        response = llm.invoke(state["messages"], config=RunnableConfig())
+        return {"messages": [response]}
 
-    def agent_node(state: AgentState):
-        msgs = state["messages"]
-        resp = llm.invoke(msgs, config=RunnableConfig())
-        print(f"usage_metadata={resp.usage_metadata}")
-        return {"messages": [resp]}
+    def handle_step_limit(state: ChatState):
+        history = list(state["messages"])
+        last_message = history[-1]
 
-    def finalize_node(state: AgentState):
-        msgs = list(state["messages"])
-        last = msgs[-1]
-
-        # Se a última AIMessage ainda tem tool_calls não respondidas
-        # (fomos direto para "finalize" sem passar pelo tool_node),
-        # feche cada tool_call_id com uma ToolMessage antes de continuar.
-        pendentes = []
-        if isinstance(last, AIMessage) and last.tool_calls:
-            for call in last.tool_calls:
-                pendentes.append(
+        pending_tool_responses = []
+        if isinstance(last_message, AIMessage) and last_message.tool_calls:
+            for tool_call in last_message.tool_calls:
+                pending_tool_responses.append(
                     ToolMessage(
-                        content="Execução não realizada: limite máximo de iterações do agente foi atingido antes desta chamada ser processada.",
-                        tool_call_id=call["id"],
+                        content="Consulta interrompida porque o limite de buscas deste turno foi atingido.",
+                        tool_call_id=tool_call["id"],
                     )
                 )
 
-        aviso = HumanMessage(
-            "Limite de consultas atingido. Não chame mais nenhuma ferramenta "
-            "e escreva agora a resposta final com base nos dados já coletados."
+        limit_notice = HumanMessage(
+            "Você atingiu o limite de consultas neste atendimento. "
+            "Não acione novas ferramentas e responda agora ao cliente usando apenas as informações já obtidas."
         )
 
-        resp = llm.invoke(msgs + pendentes + [aviso], config=RunnableConfig())
-        print(f"usage_metadata={resp.usage_metadata}")
-        return {"messages": pendentes + [resp]}
+        final_response = llm.invoke(history + pending_tool_responses + [limit_notice], config=RunnableConfig())
+        return {"messages": pending_tool_responses + [final_response]}
 
-    def should_continue(state: AgentState) -> Literal["tools", "finalize", "__end__"]:
-        last = state["messages"][-1]
-        if isinstance(last, AIMessage) and last.tool_calls:
-            msgs_turno_atual = []
-            for m in reversed(state["messages"]):
-                if isinstance(m, HumanMessage):
-                    break
-                msgs_turno_atual.append(m)
-
-            qtd_chamadas = sum(len(m.tool_calls) for m in msgs_turno_atual if isinstance(m, AIMessage) and m.tool_calls)
-            if qtd_chamadas >= max_tool_turns:
+    def route_next(state: ChatState) -> Literal["tools", "finalize", "__end__"]:
+        last_message = state["messages"][-1]
+        if isinstance(last_message, AIMessage) and last_message.tool_calls:
+            if _count_turn_tool_calls(state["messages"]) >= max_tool_turns:
                 return "finalize"
             return "tools"
         return "__end__"
 
-    graph = StateGraph(AgentState)
-    graph.add_node("agent", agent_node)
-    graph.add_node("tools", tool_node)
-    graph.add_node("finalize", finalize_node)
-    graph.add_edge("tools", "agent")
-    graph.add_edge("finalize", END)
-    graph.add_conditional_edges("agent", should_continue, {"tools": "tools", "finalize": "finalize", "__end__": END})
-    graph.set_entry_point("agent")
+    workflow = StateGraph(ChatState)
+    workflow.add_node("agent", call_model)
+    workflow.add_node("tools", tool_executor)
+    workflow.add_node("finalize", handle_step_limit)
+    workflow.add_edge("tools", "agent")
+    workflow.add_edge("finalize", END)
+    workflow.add_conditional_edges(
+        "agent",
+        route_next,
+        {"tools": "tools", "finalize": "finalize", "__end__": END},
+    )
+    workflow.set_entry_point("agent")
 
-    return graph.compile()
+    return workflow.compile()

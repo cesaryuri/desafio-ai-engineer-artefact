@@ -1,57 +1,57 @@
 import os
 import shutil
 from langchain_community.vectorstores import FAISS
-from rag.pdf_processor import process_folder, create_text_chunks
 from agent.llm import get_embeddings
+from rag.pdf_processor import load_policy_documents, split_policy_text
 
-INDEX_PATH = "faiss_index_local"
+POLICY_INDEX_DIR = "faiss_index_local"
 
 
-def create_vector_store(chunks: list[str], index_path: str = INDEX_PATH):
+def build_policy_index(chunks: list[str], index_dir: str = POLICY_INDEX_DIR):
     embeddings = get_embeddings()
     vectorstore = FAISS.from_texts(texts=chunks, embedding=embeddings)
-    vectorstore.save_local(index_path)
+    vectorstore.save_local(index_dir)
     return vectorstore
 
 
-def load_vector_store(index_path: str = INDEX_PATH):
-    embeddings = get_embeddings()
-    arquivo_index = os.path.join(index_path, "index.faiss")
-    if os.path.exists(arquivo_index):
-        return FAISS.load_local(index_path, embeddings, allow_dangerous_deserialization=True)
-    return None
-
-
-def initialize_rag_system(context_dir: str = "data", index_dir: str = INDEX_PATH):
-    needs_update = False
+def load_policy_index(index_dir: str = POLICY_INDEX_DIR):
     index_file = os.path.join(index_dir, "index.faiss")
+    if not os.path.exists(index_file):
+        return None
+    embeddings = get_embeddings()
+    return FAISS.load_local(index_dir, embeddings, allow_dangerous_deserialization=True)
 
-    if not os.path.exists(index_dir) or not os.path.exists(index_file):
-        needs_update = True
-    else:
-        index_time = os.path.getmtime(index_file)
-        if os.path.exists(context_dir):
-            if os.path.getmtime(context_dir) > index_time:
-                needs_update = True
-            else:
-                for f in os.listdir(context_dir):
-                    if f.lower().endswith(".pdf"):
-                        pdf_path = os.path.join(context_dir, f)
-                        if os.path.getmtime(pdf_path) > index_time:
-                            needs_update = True
-                            break
 
-    if not needs_update:
-        vectorstore = load_vector_store(index_path=index_dir)
-        if vectorstore:
-            return vectorstore
+def _is_index_stale(data_dir: str, index_dir: str) -> bool:
+    index_file = os.path.join(index_dir, "index.faiss")
+    if not os.path.exists(index_file):
+        return True
+
+    index_mtime = os.path.getmtime(index_file)
+    if not os.path.exists(data_dir):
+        return False
+    if os.path.getmtime(data_dir) > index_mtime:
+        return True
+
+    for filename in os.listdir(data_dir):
+        if filename.lower().endswith(".pdf"):
+            if os.path.getmtime(os.path.join(data_dir, filename)) > index_mtime:
+                return True
+    return False
+
+
+def get_policy_vectorstore(data_dir: str = "data", index_dir: str = POLICY_INDEX_DIR):
+    if not _is_index_stale(data_dir=data_dir, index_dir=index_dir):
+        cached = load_policy_index(index_dir=index_dir)
+        if cached:
+            return cached
 
     if os.path.exists(index_dir):
         shutil.rmtree(index_dir)
 
-    raw_text = process_folder(folder=context_dir)
-    chunks = create_text_chunks(raw_text)
+    raw_text = load_policy_documents(data_dir=data_dir)
+    chunks = split_policy_text(raw_text)
     if not chunks:
         return None
 
-    return create_vector_store(chunks=chunks, index_path=index_dir)
+    return build_policy_index(chunks=chunks, index_dir=index_dir)

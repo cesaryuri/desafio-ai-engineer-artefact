@@ -1,43 +1,45 @@
 import os
 try:
-    from PyPDF2 import PdfReader
-except ImportError:
     from pypdf import PdfReader
+except ImportError:
+    from PyPDF2 import PdfReader
 try:
     from langchain_text_splitters import RecursiveCharacterTextSplitter
 except ImportError:
     from langchain.text_splitter import RecursiveCharacterTextSplitter
 
 
-def process_pdf(file_path: str) -> str:
-    text = ""
+def extract_pdf_text(file_path: str) -> str:
     if not os.path.exists(file_path):
         return ""
-    with open(file_path, "rb") as f:
-        reader = PdfReader(f)
+
+    pages_text = []
+    with open(file_path, "rb") as pdf_file:
+        reader = PdfReader(pdf_file)
         for page in reader.pages:
-            page_text = page.extract_text()
-            if page_text:
-                text += page_text + "\n"
-    return text
+            content = page.extract_text()
+            if content:
+                pages_text.append(content)
+    return "\n".join(pages_text)
 
 
-def process_folder(folder: str = "data") -> str:
-    all_text = ""
-    if not os.path.exists(folder):
+def load_policy_documents(data_dir: str = "data") -> str:
+    if not os.path.exists(data_dir):
         return ""
 
-    for file in sorted(os.listdir(folder)):
-        if file.lower().endswith(".pdf"):
-            path = os.path.join(folder, file)
-            all_text += process_pdf(path) + "\n"
-    return all_text
+    documents = []
+    for filename in sorted(os.listdir(data_dir)):
+        if filename.lower().endswith(".pdf"):
+            extracted = extract_pdf_text(os.path.join(data_dir, filename))
+            if extracted:
+                documents.append(extracted)
+    return "\n".join(documents)
 
 
-def create_text_chunks(text: str) -> list[str]:
-    text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=200,
+def split_policy_text(raw_text: str, chunk_size: int = 1000, chunk_overlap: int = 200) -> list[str]:
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
         separators=["\n\n", "\n", ".", " ", ""],
     )
-    return text_splitter.split_text(text)
+    return splitter.split_text(raw_text)
