@@ -1,6 +1,6 @@
 import os
 from db.database import get_db
-from rag.vectorstore import initialize_rag_system
+from rag.vectorstore import get_policy_vectorstore
 from agent.llm import build_llm
 from agent.tools import make_tools
 from agent.graph import build_graph
@@ -13,7 +13,7 @@ def create_chatbot():
     max_steps = int(os.getenv("MAX_AGENT_STEPS", "10"))
 
     db = get_db(db_url=db_url)
-    vectorstore = initialize_rag_system()
+    vectorstore = get_policy_vectorstore()
 
     schema_info = db.get_table_info() if db else ""
     system_prompt = build_system_prompt(schema_info=schema_info, max_steps=max_steps)
